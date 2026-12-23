@@ -170,6 +170,10 @@ chaquopy {
 }
 
 dependencies {
+    // Garmin Connect IQ companion SDK + coroutines for the watch note
+    // pipeline in ai.muse.gadgeteverywhere.garmin (ported from Muse Watch).
+    implementation("com.garmin.connectiq:ciq-companion-app-sdk:2.4.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     implementation("androidx.exifinterface:exifinterface:1.4.2")
     implementation("androidx.media3:media3-exoplayer:1.5.1")
     implementation("androidx.media3:media3-exoplayer-hls:1.5.1")

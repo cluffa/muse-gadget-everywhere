@@ -40,6 +40,9 @@
          launcher entries (both phone and Leanback categories). The device
          report asks whether a browser can open its link before offering it. -->
     <queries>
+        <!-- The Garmin Connect IQ SDK needs to see Garmin Connect Mobile
+             (package visibility, Android 11+) to detect and talk to it. -->
+        <package android:name="com.garmin.android.apps.connectmobile" />
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="https" />
