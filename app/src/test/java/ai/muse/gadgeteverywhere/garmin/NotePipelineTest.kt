@@ -149,7 +149,9 @@ class NotePipelineTest {
     fun coordinator_completedNote_acksWatchAndHandsFileToSink() = runBlocking {
         val dir = tempFolder.newFolder("notes_coordinator")
         val transport = FakeWatchTransport()
-        val sink = RecordingWatchNoteSink()
+        val sink = RecordingWatchNoteSink(
+            resultFactory = { WatchNoteDeliveryResult.Delivered(replyText = "Got it") }
+        )
         val coordinator = NotePipelineCoordinator(
             watchTransport = transport,
             reassembler = NoteChunkReassembler(dir, jvmBase64Codec),
@@ -165,14 +167,18 @@ class NotePipelineTest {
             IncomingWatchMessage.Finish(noteId, 1, 2400, 1700000100L, "ogg-opus-16k-mono")
         )
 
-        // Watch got the chunk ack, the finish ack (-1), and the saved status.
+        // Watch got the chunk ack, the finish ack (-1), the delivered status, and Muse's reply.
         assertTrue(transport.sentMessages.contains(OutgoingWatchMessage.Ack(noteId, 0)))
         assertTrue(transport.sentMessages.contains(OutgoingWatchMessage.Ack(noteId, -1)))
         assertTrue(
             transport.sentMessages.contains(
-                OutgoingWatchMessage.Status(WatchProtocol.STATE_RECEIVED, "Saved locally")
+                OutgoingWatchMessage.Status(
+                    WatchProtocol.STATE_RECEIVED,
+                    NotePipelineCoordinator.STATUS_DELIVERED
+                )
             )
         )
+        assertTrue(transport.sentMessages.contains(OutgoingWatchMessage.Reply("Got it")))
 
         // The sink received exactly the reassembled file, already on disk.
         assertEquals(1, sink.notes.size)
@@ -183,6 +189,74 @@ class NotePipelineTest {
         assertEquals("ogg-opus-16k-mono", delivered.format)
         assertTrue(delivered.file.exists())
         assertArrayEquals(rawBytes, delivered.file.readBytes())
+    }
+
+    @Test
+    fun coordinator_deliveredWithoutReply_sendsStatusOnly() = runBlocking {
+        val dir = tempFolder.newFolder("notes_coordinator_no_reply")
+        val transport = FakeWatchTransport()
+        val sink = RecordingWatchNoteSink(
+            resultFactory = { WatchNoteDeliveryResult.Delivered(replyText = "") }
+        )
+        val coordinator = NotePipelineCoordinator(
+            watchTransport = transport,
+            reassembler = NoteChunkReassembler(dir, jvmBase64Codec),
+            noteSink = sink
+        )
+
+        val noteId = "note-no-reply"
+        coordinator.handleIncomingMessage(
+            IncomingWatchMessage.Chunk(noteId, 0, jvmBase64Codec.encode("abc".toByteArray()))
+        )
+        coordinator.handleIncomingMessage(
+            IncomingWatchMessage.Finish(noteId, 1, 1000, 1700000000L, "ogg-opus-16k-mono")
+        )
+
+        assertTrue(
+            transport.sentMessages.contains(
+                OutgoingWatchMessage.Status(
+                    WatchProtocol.STATE_RECEIVED,
+                    NotePipelineCoordinator.STATUS_DELIVERED
+                )
+            )
+        )
+        assertTrue(transport.sentMessages.none { it is OutgoingWatchMessage.Reply })
+    }
+
+    @Test
+    fun coordinator_failedDelivery_reportsFailureStatusAndNotSuccess() = runBlocking {
+        val dir = tempFolder.newFolder("notes_coordinator_fail")
+        val transport = FakeWatchTransport()
+        val sink = RecordingWatchNoteSink(
+            resultFactory = { WatchNoteDeliveryResult.Failed("Not connected to Muse") }
+        )
+        val coordinator = NotePipelineCoordinator(
+            watchTransport = transport,
+            reassembler = NoteChunkReassembler(dir, jvmBase64Codec),
+            noteSink = sink
+        )
+
+        val noteId = "note-coordinator-fail"
+        coordinator.handleIncomingMessage(
+            IncomingWatchMessage.Chunk(noteId, 0, jvmBase64Codec.encode("abc".toByteArray()))
+        )
+        coordinator.handleIncomingMessage(
+            IncomingWatchMessage.Finish(noteId, 1, 1500, 1700000200L, "ogg-opus-16k-mono")
+        )
+
+        assertTrue(transport.sentMessages.contains(OutgoingWatchMessage.Ack(noteId, 0)))
+        assertTrue(transport.sentMessages.contains(OutgoingWatchMessage.Ack(noteId, -1)))
+        assertTrue(
+            transport.sentMessages.contains(
+                OutgoingWatchMessage.Status(WatchProtocol.STATE_FAILED, "Not connected to Muse")
+            )
+        )
+        assertTrue(
+            transport.sentMessages.none {
+                it is OutgoingWatchMessage.Status && it.state == WatchProtocol.STATE_RECEIVED
+            }
+        )
+        assertTrue(sink.notes.single().file.exists())
     }
 
     @Test
@@ -234,11 +308,16 @@ class NotePipelineTest {
         override fun shutdown() = Unit
     }
 
-    private class RecordingWatchNoteSink : WatchNoteSink {
+    private class RecordingWatchNoteSink(
+        private val resultFactory: (CompletedNoteFile) -> WatchNoteDeliveryResult = {
+            WatchNoteDeliveryResult.Delivered()
+        }
+    ) : WatchNoteSink {
         val notes = mutableListOf<CompletedNoteFile>()
 
-        override fun onWatchNoteCompleted(note: CompletedNoteFile) {
+        override suspend fun onWatchNoteCompleted(note: CompletedNoteFile): WatchNoteDeliveryResult {
             notes.add(note)
+            return resultFactory(note)
         }
     }
 }
