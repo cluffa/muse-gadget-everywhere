@@ -1,7 +1,7 @@
 package ai.muse.gadgeteverywhere
 
+import ai.muse.gadgeteverywhere.garmin.ChatWatchNoteSink
 import ai.muse.gadgeteverywhere.garmin.GarminWatchBridge
-import ai.muse.gadgeteverywhere.garmin.LoggingWatchNoteSink
 import ai.muse.gadgeteverywhere.garmin.NoteChunkReassembler
 import ai.muse.gadgeteverywhere.garmin.NotePipelineCoordinator
 import android.app.Activity
@@ -36,7 +36,7 @@ class GadgetApplication : Application(), Application.ActivityLifecycleCallbacks 
         val pipeline = NotePipelineCoordinator(
             watchTransport = GarminWatchBridge(this),
             reassembler = NoteChunkReassembler(notesDir),
-            noteSink = LoggingWatchNoteSink()
+            noteSink = ChatWatchNoteSink()
         )
         watchNotePipeline = pipeline
         pipeline.start()

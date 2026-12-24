@@ -38,6 +38,7 @@ object WatchProtocol {
     const val STATE_RECEIVED = "received"
     const val STATE_THINKING = "thinking"
     const val STATE_WORKING = "working"
+    const val STATE_FAILED = "failed"
 
     fun parseIncoming(raw: Map<*, *>): IncomingWatchMessage? {
         val type = raw[KEY_TYPE]?.toString()?.lowercase() ?: return null
